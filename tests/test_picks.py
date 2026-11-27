@@ -223,3 +223,26 @@ def test_live_endpoint(tmp_data):
     c.post("/setup", json={"code": (tmp_data / "setup_code").read_text().strip(), "password": "longpassword"})
     j = c.get("/api/live").json()
     assert {x["bot"] for x in j["now"]} >= {"gambler", "sports", "picks"} and isinstance(j["feed"], list)
+
+
+def test_research_asks_again_for_json():
+    from types import SimpleNamespace as NS
+    from desk.judge.backend_claude import ClaudeBackend
+    b = ClaudeBackend("k", "claude-haiku-5-5", 100, {"input": 0.1, "output": 0.5})
+    calls = []
+
+    def resp(text, searches):
+        return NS(model="claude-haiku-5-5", stop_reason="end_turn",
+                  content=[NS(type="text", text=text)],
+                  usage=NS(input_tokens=1000, output_tokens=200, cache_creation_input_tokens=0, cache_read_input_tokens=0,
+                           server_tool_use=NS(web_search_requests=searches)))
+
+    async def create(**kw):
+        calls.append(kw)
+        if len(calls) == 1:
+            return resp("Form: Gremio won the Serie A. My estimate is 0.6 for Gremio.", 2)
+        return resp('{"pick": "A", "p_pick": 0.6, "started": false, "start_time_utc": null, "reason": "won the league", "sources": []}', 0)
+    b._create = create
+    r = run(b.research("Side A: Gremio"))
+    assert r.raw["pick"] == "A" and r.raw["searches"] == 2 and len(calls) == 2
+    assert calls[1]["tool_choice"] == {"type": "none"} and abs(r.cost_usd - (0.02 + 2 * (1000 * 0.1 + 200 * 0.5) / 1e6)) < 1e-9

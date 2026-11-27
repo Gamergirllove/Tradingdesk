@@ -140,9 +140,11 @@ class ClaudeBackend:
                       tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": int(max_searches)}])
         usage = {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
         searches, text, version = 0, "", None
-        for _ in range(3):                                   # a long search can pause; continue it twice at most
+
+        async def call(msgs, **extra):
+            nonlocal searches, version
             try:
-                resp = await self._create(messages=messages, **kwargs)
+                resp = await self._create(messages=msgs, **kwargs, **extra)
             except BackendError as e:
                 if e.kind in ("malformed", "auth") and "web" in str(e).lower() and "search" in str(e).lower():
                     raise BackendError("web_search_off", "web search is not enabled for this Anthropic organization")
@@ -153,11 +155,22 @@ class ClaudeBackend:
                 usage[k] += int(getattr(u, k, 0) or 0)
             stu = getattr(u, "server_tool_use", None)
             searches += int(getattr(stu, "web_search_requests", 0) or 0) if stu else 0
-            text = "".join(getattr(b, "text", "") for b in resp.content if getattr(b, "type", "") == "text")
+            return resp, "".join(getattr(b, "text", "") for b in resp.content if getattr(b, "type", "") == "text")
+
+        for _ in range(3):                                   # a long search can pause; continue it twice at most
+            resp, text = await call(messages)
             if getattr(resp, "stop_reason", "") != "pause_turn":
                 break
             messages = messages + [{"role": "assistant", "content": resp.content}]
-        raw = parse_research(text)
+        try:
+            raw = parse_research(text)
+        except BackendError:
+            # Claude wrote up its findings without the JSON: ask once more for only the JSON, no more searching.
+            messages = messages + [{"role": "assistant", "content": resp.content},
+                                   {"role": "user", "content": "Reply now with only the JSON object your instructions "
+                                                               "describe, based on what you found. Start with {."}]
+            resp, text = await call(messages, tool_choice={"type": "none"})
+            raw = parse_research(text)
         raw["searches"] = searches
         cost = cost_of(usage, self.pricing) + searches * float(search_usd)
         return BackendResult(raw=raw, model_version=version, usage=usage, cost_usd=round(cost, 6),
