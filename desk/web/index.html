@@ -61,6 +61,69 @@ details.card summary::-webkit-details-marker{display:none}
 .live{color:var(--red);font:700 11px var(--display);letter-spacing:.04em;margin-right:6px}
 .live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-right:5px;vertical-align:1px}
 .src{font-size:12px;color:var(--mist);margin-top:4px}
+/* live decisions: the desk's one moving surface. Teal = a bot working or a check passing, amber = money in a
+   bet, red = blocked or a loss. Motion only marks something live or something that just happened. */
+.livepanel{position:relative;overflow:hidden;padding:16px 16px 12px;border-color:rgba(79,240,210,.22)}
+.livepanel::before{content:"";position:absolute;top:0;left:0;width:45%;height:2px;
+ background:linear-gradient(90deg,transparent,var(--teal),transparent);animation:lpSweep 3.4s linear infinite}
+@keyframes lpSweep{from{transform:translateX(-100%)}to{transform:translateX(230%)}}
+.lp-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.lp-head h2{margin:0;color:var(--ink);font-size:17px}
+.rec{display:flex;align-items:center;gap:7px;font:600 12px var(--display);color:var(--mist)}
+.rec i{width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 10px var(--teal);animation:recBlink 1.6s ease-in-out infinite}
+.rec.stale i{background:var(--red);box-shadow:0 0 10px var(--red)}
+@keyframes recBlink{50%{opacity:.25}}
+.lane{display:grid;grid-template-columns:18px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.lane:first-child{border-top:0}
+.ln-node{position:relative;width:12px;height:12px;margin:5px 0 0 3px;border-radius:50%;background:var(--mist)}
+.st-work .ln-node{background:var(--teal);box-shadow:0 0 10px rgba(79,240,210,.8)}
+.st-work .ln-node::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--teal);animation:ping 1.9s cubic-bezier(.2,.6,.3,1) infinite}
+@keyframes ping{from{transform:scale(.8);opacity:.9}to{transform:scale(2.8);opacity:0}}
+.st-bet .ln-node{background:var(--amber);box-shadow:0 0 14px var(--amber)}
+.st-hold .ln-node{background:transparent;border:2px solid var(--amber)}
+.st-bad .ln-node{background:var(--red);box-shadow:0 0 12px var(--red)}
+.st-off .ln-node{background:transparent;border:2px solid var(--line)}
+.st-off .ln-top b,.st-off .ln-head{color:var(--mist)}
+.ln-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.ln-top b{font:600 15px var(--display)}
+.ln-mode{font:600 11px var(--display);color:var(--mist);border:1px solid var(--line);border-radius:99px;padding:1px 8px}
+.ln-head{font:600 14px var(--display);color:var(--teal);margin-left:auto}
+.st-bet .ln-head,.st-hold .ln-head{color:var(--amber)}.st-bad .ln-head{color:var(--red)}
+.ln-detail{font-size:13px;color:var(--mist);margin-top:3px}
+.ln-focus{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:9px;font:500 14px var(--display)}
+.ln-name{color:var(--ink);margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.ba{font:600 13px var(--display);padding:3px 8px;border-radius:8px;background:#071222;color:var(--ink);border:1px solid var(--line)}
+.ba em{font-style:normal;font-weight:500;color:var(--mist);margin-right:5px}
+.ba.flash{animation:baFlash .9s ease-out}
+@keyframes baFlash{from{border-color:var(--teal);box-shadow:0 0 12px rgba(79,240,210,.5)}}
+.gbar{display:flex;gap:3px;margin-top:9px}
+.gbar i{flex:1;height:6px;border-radius:2px;background:#0c1a2c}
+.gbar i.ok{background:var(--teal);box-shadow:0 0 6px rgba(79,240,210,.45)}
+.gbar i.no{background:rgba(255,79,110,.35)}
+.gbar.anim i{animation:gateOn .45s both;animation-delay:calc(var(--d) * 80ms)}
+@keyframes gateOn{from{opacity:0;transform:scaleY(.2)}}
+.ln-why{font-size:12px;color:var(--mist);margin-top:5px}.ln-why b{color:var(--ink);font-weight:500}
+.scanning{margin-top:8px;font:600 12px var(--display);color:var(--teal);
+ background:linear-gradient(90deg,var(--teal) 0%,#e6fffa 50%,var(--teal) 100%);background-size:200% 100%;
+ -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:shimmer 1.8s linear infinite}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:0 0}}
+.lp-feed{margin-top:4px;border-top:1px solid var(--line);padding-top:10px}
+.lp-feed h3{margin:0 0 6px;font:600 12px var(--display);color:var(--mist)}
+.ev{position:relative;display:grid;grid-template-columns:14px 1fr;gap:10px;padding:8px 0}
+.ev-dot{width:8px;height:8px;margin:6px 0 0 3px;border-radius:50%;background:var(--mist)}
+.t-ok .ev-dot{background:var(--teal);box-shadow:0 0 8px var(--teal)}.t-wait .ev-dot{background:var(--amber)}
+.t-bad .ev-dot{background:var(--red);box-shadow:0 0 8px var(--red)}
+.ev-top{display:flex;gap:8px;align-items:baseline}.ev-top b{font:600 14px var(--display)}
+.t-bad .ev-top b{color:var(--red)}
+.ev-age{margin-left:auto;font:500 12px var(--display);color:var(--mist);white-space:nowrap}
+.ev-sub{font-size:12px;color:var(--mist);margin-top:2px}
+.ev.new{animation:evIn .55s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--d,0) * 90ms)}
+.ev.new::after{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,var(--teal),transparent);
+ transform-origin:left;animation:beam .8s ease-out both;animation-delay:calc(var(--d,0) * 90ms)}
+.t-bad.new::after{background:linear-gradient(90deg,var(--red),transparent)}
+@keyframes evIn{from{opacity:0;transform:translateX(26px)}}
+@keyframes beam{from{transform:scaleX(0);opacity:1}to{transform:scaleX(1);opacity:0}}
+.lp-key{margin:8px 0 0;font-size:12px;color:var(--mist);line-height:1.5}.lp-key b{color:var(--ink);font-weight:500}
 </style></head>
 <body>
 <div class="wrap">
@@ -68,6 +131,13 @@ details.card summary::-webkit-details-marker{display:none}
 
   <!-- DESK -->
   <section id="t-desk">
+    <div class="card livepanel" id="livePanel">
+      <div class="lp-head"><h2>Live decisions</h2><span class="rec" id="lpRec"><i></i><span id="lpAge">connecting</span></span></div>
+      <div id="lpLanes"></div>
+      <div class="lp-feed"><h3>Just happened</h3><div id="lpFeed"><p class="small dim" style="margin:4px 0">Nothing yet today.</p></div></div>
+      <p class="lp-key"><b>Bid</b> is the most anyone will pay right now, so it's what you'd get selling.
+        <b>Ask</b> is the cheapest anyone will sell for, so it's what you pay buying. The bots buy at the ask and sell at the bid.</p>
+    </div>
     <div class="card" id="scope"></div>
     <div id="posCard"></div>
     <div class="sect"><h2>Possible trades</h2><span id="scanAge" class="small dim"></span></div>
@@ -447,6 +517,50 @@ $('saveKeys').onclick=async()=>{const b={anthropic_key:ak.value,kalshi_key_id:ki
 $('jRules').onclick=async()=>{const r=await api('/api/control',{action:'judge',to:'rules'});toast(r.msg||r.error);load()};
 $('jClaude').onclick=async()=>{const r=await api('/api/control',{action:'judge',to:'claude'});toast(r.msg||r.error);if(r.approval)tabTo('appr');load()};
 $('upd').onclick=async()=>{const r=await api('/api/control',{action:'update_code'});toast(r.msg)};
+
+// ---------- live decisions ----------
+const LV={lanes:{},seen:new Set(),first:true,ts:0,ba:{}};
+function laneState(l){if(l.state==='disabled')return'off';if(l.state==='blocked'||l.state==='vetoed')return'bad';
+ if(l.open>0||l.state==='in_position')return'bet';if(l.state==='hold')return'hold';return l.work?'work':'idle'}
+function laneHTML(l){
+ const f=l.focus,st=laneState(l);
+ const head=l.open>0?`${l.open} bet${l.open>1?'s':''} open`:l.headline;
+ const gates=f&&f.gates.length?`<div class="gbar" data-sig="${esc(f.gates.map(g=>g.ok?1:0).join(''))}">${f.gates.map((g,i)=>`<i class="${g.ok?'ok':'no'}" style="--d:${i}" title="${esc(g.label)}"></i>`).join('')}</div>
+   <div class="ln-why">${f.ready?'<b>Passes every check</b>':`${f.gates.filter(g=>g.ok).length} of ${f.gates.length} checks pass. Waiting on: <b>${esc(f.why||'')}</b>`}</div>`:'';
+ const focus=f&&st!=='off'?`<div class="ln-focus"><span class="ln-name">${esc(f.name||'')}</span>
+   <span class="ba" data-k="${esc(l.bot)}-bid"><em>bid</em>${cents(f.bid)}</span><span class="ba" data-k="${esc(l.bot)}-ask"><em>ask</em>${cents(f.ask)}</span></div>${gates}`:'';
+ const res=(l.researching||[]).length?`<div class="scanning">Researching ${esc(l.researching.join(', '))}</div>`:'';
+ return `<span class="ln-node"></span><div><div class="ln-top"><b>${esc(l.label)}</b><span class="ln-mode">${esc(st==='off'?'off':l.mode)}</span><span class="ln-head">${esc(head)}</span></div>
+  ${l.detail?`<div class="ln-detail">${esc(l.detail)}</div>`:''}${focus}${res}</div>`}
+const ago=ts=>{const s=Math.max(0,Math.round(Date.now()/1000-ts));return s<60?s+'s ago':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago'};
+function renderLive(L){
+ const box=$('lpLanes');
+ L.now.forEach(l=>{let el=box.querySelector(`[data-bot="${l.bot}"]`);
+  if(!el){el=document.createElement('div');el.dataset.bot=l.bot;box.appendChild(el)}
+  const html=laneHTML(l),cls='lane st-'+laneState(l);
+  if(LV.lanes[l.bot]!==html){const oldSig=(el.querySelector('.gbar')||{}).dataset?.sig;
+   el.innerHTML=html;const gb=el.querySelector('.gbar');if(gb&&gb.dataset.sig!==oldSig)gb.classList.add('anim');LV.lanes[l.bot]=html}
+  el.className=cls;
+  if(l.focus)['bid','ask'].forEach(k=>{const v=l.focus[k],key=l.bot+'-'+k;const chip=el.querySelector(`[data-k="${key}"]`);
+   if(chip&&LV.ba[key]!==undefined&&LV.ba[key]!==v){chip.classList.remove('flash');void chip.offsetWidth;chip.classList.add('flash')}LV.ba[key]=v})});
+ const feed=L.feed||[];
+ if(feed.length){let d=0;
+  $('lpFeed').innerHTML=feed.slice(0,8).map(e=>{const isNew=!LV.seen.has(e.id);
+   const who=[BOTN[e.bot]||e.bot,e.name].filter(Boolean).join(', ');
+   const px=(e.bid!=null||e.ask!=null)?`, bid ${cents(e.bid)} ask ${cents(e.ask)}`:'';
+   return `<div class="ev t-${esc(e.tone)} ${isNew?'new':''}" style="--d:${isNew?d++:0}"><span class="ev-dot"></span><div>
+    <div class="ev-top"><b>${esc(e.title)}${e.count>1?` <small class="dim">x${e.count}</small>`:''}</b><span class="ev-age" data-ts="${e.ts}">${ago(e.ts)}</span></div>
+    <div class="ev-sub">${esc(who)}${px}</div>${e.detail?`<div class="ev-sub">${esc(e.detail)}</div>`:''}</div></div>`}).join('');
+  feed.forEach(e=>LV.seen.add(e.id))}
+ LV.ts=L.ts}
+const BOTN={gambler:'Bitcoin',sports:'Sports',picks:'Tennis & esports',house:'House'};
+async function liveTick(){if(document.hidden||tab!=='desk')return;
+ try{const L=await api('/api/live');if(L&&L.now)renderLive(L)}catch(e){}}
+setInterval(()=>{if(document.hidden||tab!=='desk')return;
+ const stale=!LV.ts||Date.now()/1000-LV.ts>10;$('lpRec').classList.toggle('stale',stale);
+ $('lpAge').textContent=LV.ts?(stale?'reconnecting':'live'):'connecting';
+ document.querySelectorAll('.ev-age[data-ts]').forEach(x=>x.textContent=ago(+x.dataset.ts))},1000);
+liveTick();setInterval(liveTick,2000);
 
 load();setInterval(()=>{const busy=Object.values(armed).some(v=>v&&Date.now()-v<4000);
  if(!document.hidden&&!busy&&(tab==='desk'||tab==='appr'))load()},5000);

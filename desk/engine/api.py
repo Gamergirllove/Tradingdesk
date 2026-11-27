@@ -203,6 +203,21 @@ def create_app(desk) -> FastAPI:
             return deny()
         return await status_payload(desk)
 
+    @app.get("/api/live")
+    async def api_live(req: Request):
+        """Small and fast: what each bot is doing now and the latest decisions. The Desk tab polls it every 2s."""
+        if not authed(req):
+            return deny()
+        from .feed import LiveFeed, now_view
+        if getattr(desk, "feed", None) is None:
+            desk.feed = LiveFeed(desk.tz)
+
+        def name_for(t):
+            m = desk.md.st(t).meta if t in desk.md.t else {}
+            return m.get("yes_sub_title") or m.get("title") or t
+
+        return {"ts": time.time(), "now": now_view(desk), "feed": list(reversed(desk.feed.poll(name_for)))[:12]}
+
     @app.get("/api/decisions")
     async def api_decisions(req: Request, n: int = 30):
         if not authed(req):

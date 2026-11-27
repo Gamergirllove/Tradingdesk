@@ -68,6 +68,7 @@ class Picks:
         self.research: dict[str, dict] = {}          # event -> research answer (+ "ts")
         self.inflight: dict[str, asyncio.Task] = {}
         self.research_day: tuple[str, int] = ("", 0)
+        self.names: dict[str, str] = {}              # event -> "A vs B", for the live view
         self.exit_tries: dict[str, int] = {}
 
     @property
@@ -188,7 +189,11 @@ class Picks:
             if x["start_ts"] and now >= x["start_ts"] - float(c.get("pre_start_buffer_min", 2)) * 60:
                 continue
             self.research_day = (day, self.research_day[1] + 1)
+            self.names[et] = x["game"]
             self.inflight[et] = asyncio.create_task(self._research(x))
+
+    def board_name(self, et: str) -> str:
+        return self.names.get(et, et)
 
     def _price_ok(self, x: dict) -> bool:
         c = self.cfg

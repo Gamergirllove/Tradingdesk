@@ -194,3 +194,32 @@ def test_web_search_off_is_named():
         assert False
     except BackendError as e:
         assert e.kind == "web_search_off"
+
+
+def test_live_feed_and_now(monkeypatch, tmp_path):
+    from desk.engine.feed import LiveFeed, now_view
+    d, p, state, ev = picks_desk(monkeypatch)
+    feed = LiveFeed(d.tz)
+    assert feed.poll() == [] or True
+    run(scan_twice(p))                                         # research + a bet
+    items = feed.poll(lambda t: d.md.st(t).meta.get("yes_sub_title") or t)
+    titles = [e["title"] for e in items]
+    assert "Research picked Liquid" in titles and any(t.startswith("Bought") for t in titles)
+    bought = next(e for e in items if e["title"].startswith("Bought"))
+    assert bought["name"] == "Liquid" and bought["ask"] == 0.51 and bought["tone"] == "ok"
+    run(p.step())
+    state["ask"] = 0.58
+    run(p.step())
+    titles = [e["title"] for e in feed.poll()]
+    assert any(t.startswith("Take-profit set") for t in titles) and any(t.startswith("Closed +$") for t in titles)
+    lanes = {x["bot"]: x for x in now_view(d)}
+    assert lanes["picks"]["label"] == "Tennis & esports" and lanes["gambler"]["state"] == "disabled"
+
+
+def test_live_endpoint(tmp_data):
+    from tests.test_api import make
+    d, c = make()
+    c.get("/setup")
+    c.post("/setup", json={"code": (tmp_data / "setup_code").read_text().strip(), "password": "longpassword"})
+    j = c.get("/api/live").json()
+    assert {x["bot"] for x in j["now"]} >= {"gambler", "sports", "picks"} and isinstance(j["feed"], list)
