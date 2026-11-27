@@ -75,6 +75,9 @@ details.card summary::-webkit-details-marker{display:none}
     <div class="sect"><h2>Sports</h2><span id="spAge" class="small dim"></span></div>
     <div id="spBets"></div>
     <div id="spList"></div>
+    <div class="sect"><h2>Tennis &amp; esports</h2><span id="pkAge" class="small dim"></span></div>
+    <div id="pkBets"></div>
+    <div id="pkList"></div>
     <div id="houseCard"></div>
     <details class="card" id="botSet"><summary>Bots and modes<span class="dim small" id="botSum"></span></summary><div id="bots"></div></details>
     <div class="card"><div class="row"><h2 style="margin:0">Live profit toward Claude credit</h2><span id="msTxt" class="num dim"></span></div>
@@ -225,7 +228,7 @@ function traceHTML(r){
   let cls=g.wait?'wait':(g.ok?'ok':'fail');if(cls==='fail'&&firstFail){cls+=' first-fail';firstFail=false}
   const fv=v=>g.unit==='$'?`${v<0?'-':''}$${Math.abs(Math.round(v)).toLocaleString()}`:g.unit==='$/min'?`${v>0?'+':''}${Math.round(v)} $/min`:
    g.unit==='min'?(Math.abs(v)>=90?`${(v/60).toFixed(1)} h`:`${(+v).toFixed(1)} min`):g.unit==='c'&&g.k&&g.k.startsWith('ht_')?`${Math.round(v*100)}¢`:
-   g.unit==='p'?cents(v):g.unit==='n'?Math.round(v).toLocaleString():
+   g.unit==='p'?cents(v):g.unit==='pct'?`${Math.round(v*100)}%`:g.unit==='n'?Math.round(v).toLocaleString():
    (g.unit==='c'&&!['edge','cap'].includes(g.k)&&!/edge/i.test(g.label))?`${(+v).toFixed(1)}c`:
    (g.unit==='c'||/edge/i.test(g.label)?`${v>0?'+':''}${(+v).toFixed(1)}c`:(+v).toFixed(2));
   let val=g.wait?`<small>${esc(g.txt)}</small>`:g.note?`<small>${esc(g.note)}</small>`:(g.v==null?'<small>no read</small>':fv(g.v));
@@ -313,6 +316,51 @@ async function spForce(ev,ticker,seen){ev.stopPropagation();
 async function spCtl(ticker,action){const r=await api('/api/position',{bot:'sports',ticker,action});toast(r.msg||r.error);load()}
 function spStop(ev,ticker){if(arm('sps'+ticker,ev.target,'Tap again to sell'))spCtl(ticker,'stop')}
 
+// ---------- tennis & esports ----------
+let openPk=null;
+function renderPicks(){
+ const pk=S.picks,bot=S.bots.picks;if(!pk||!bot){$('pkList').innerHTML='';$('pkBets').innerHTML='';$('pkAge').textContent='';return}
+ const c=pk.cfg||{};
+ $('pkBets').innerHTML=(pk.bets||[]).map(b=>{const up=b.upnl||0,ride=!!b.ride;
+  return `<div class="card pos"><div class="row"><span class="pill warn">${esc(b.team)} x${Math.round(b.qty)}</span>
+   <span class="small dim">${esc(b.mode)}${ride?', riding':''}</span></div>
+   <div style="margin-top:10px;font:600 16px var(--display)">${esc(b.league)}, ${esc(b.game)}</div>
+   ${b.reason?`<div class="src">Research ${b.p_pick!=null?Math.round(b.p_pick*100)+'%: ':''}${esc(b.reason)}</div>`:''}
+   <div class="pnl num" style="margin-top:12px;color:${up>=0?'var(--teal)':'var(--red)'}">${up>=0?'+':''}${money(up)}</div>
+   <div class="small dim">if sold now, after the entry fee</div>
+   ${ladderHTML(b.stop,b.entry,b.tp,b.mark,ride,'+'+c.take_profit_pct+'%')}
+   <div class="grid2" style="margin-top:22px"><button class="danger" onclick="pkStop(event,'${esc(b.ticker)}')">Stop now</button>
+    <button class="act ${ride?'':'ghost'}" onclick="pkCtl('${esc(b.ticker)}','${ride?'unride':'ride'}')">${ride?'Riding: tap to restore +'+c.take_profit_pct+'%':'Let it ride'}</button></div></div>`}).join('');
+ const b=pk.board||{},rows=b.rows||[],st=b.stats||{};
+ $('pkAge').textContent=b.ts?`${st.coin_flips||0} coin flips of ${st.events||0} matches, ${Math.max(0,Math.round(Date.now()/1000-b.ts))}s ago`:'';
+ if(bot.status&&bot.status.state==='disabled'){$('pkList').innerHTML='<div class="card dim">Tennis &amp; esports is off.</div>';return}
+ if(!rows.length){$('pkList').innerHTML=`<div class="card dim">${b.ts?`No tennis or esports match is priced ${Math.round(c.price_lo*100)}–${Math.round(c.price_hi*100)}¢ right now. Checking twice a minute.`:'Loading matches…'}</div>`;return}
+ const canForce=bot.mode!=='shadow';
+ $('pkList').innerHTML=rows.map(r=>{
+  const open=openPk?openPk===r.event_ticker:r.ready;const res=r.research||{};
+  const when=r.start_ts?'starts '+tm(r.start_ts):'start time from research';
+  const pickLine=r.researching?'<b>Researching now…</b>':(res.ok?(r.pick?`<b>Pick: ${esc(r.pick)}</b> ${Math.round(res.p_pick*100)}%. ${esc(res.reason||'')}`:`<b>No clear side.</b> ${esc(res.reason||'')}`):
+   (res.error?`Research failed: ${esc({web_search_off:'web search is off in your Claude Console',no_credit:'no Claude credit',budget_exhausted:'daily $2 AI cap reached',no_key:'no Claude key on the desk'}[res.error]||res.error)}`:'Not researched yet'));
+  const verdict=r.held?'<b>You hold this.</b>':r.ready?'<b>Passes every check.</b> Betting now.':`Waiting on: <b>${esc(r.why)}</b>`;
+  const src=(res.sources||[]).slice(0,3).map(u=>{let h=u;try{h=new URL(u).hostname.replace('www.','')}catch(e){}return `<a href="${esc(u)}" target="_blank" rel="noopener" style="color:var(--mist)">${esc(h)}</a>`}).join(' · ');
+  const fb=s=>`<button class="act ghost" onclick="pkForce(event,'${esc(s.ticker)}',${s.ask==null?'null':s.ask})">${esc(s.name)} ${cents(s.ask)}</button>`;
+  return `<div class="card cand ${r.ready?'picked':''}" data-pk="${esc(r.event_ticker)}">
+   <div class="row" style="align-items:flex-start"><div><div class="team">${esc(r.game)}</div>
+    <div class="when">${esc(r.league)}, ${when}</div></div>
+    <span class="edge ${r.edge_c==null?'none':(r.edge_c>=0?'':'neg')}">${r.edge_c==null?'no read':(r.edge_c>=0?'+':'')+r.edge_c.toFixed(1)+'¢'}</span></div>
+   <div class="quote"><span>${esc(r.a.name)} <b>${cents(r.a.ask)}</b></span><span>${esc(r.b.name)} <b>${cents(r.b.ask)}</b></span></div>
+   <div class="src">${pickLine}</div>${src?`<div class="src">${src}</div>`:''}
+   <div class="verdict">${verdict}</div>
+   ${open?traceHTML(r)+(canForce&&!r.held?`<p class="small dim" style="margin:12px 0 6px">Force buy (skips research, keeps safety limits)</p><div class="grid2">${fb(r.a)}${fb(r.b)}</div>`:''):''}
+  </div>`}).join('');
+ document.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener('click',ev=>{if(ev.target.closest('button,a'))return;
+  openPk=openPk===el.dataset.pk?'__none':el.dataset.pk;renderPicks()}))}
+async function pkForce(ev,ticker,seen){ev.stopPropagation();
+ const pct=(S.picks.cfg||{}).size_pct_equity;if(!arm('pk'+ticker,ev.target,`Tap again: ${pct}% of the account`))return;
+ const r=await api('/api/force',{bot:'picks',ticker,seen_price:seen});toast(r.msg||r.error);load()}
+async function pkCtl(ticker,action){const r=await api('/api/position',{bot:'picks',ticker,action});toast(r.msg||r.error);load()}
+function pkStop(ev,ticker){if(arm('pks'+ticker,ev.target,'Tap again to sell'))pkCtl(ticker,'stop')}
+
 function renderHouse(){
  const h=S.bots.house;if(!h){$('houseCard').innerHTML='';return}const st=h.status||{},lk=h.lock;
  $('houseCard').innerHTML=`<div class="card"><div class="row"><h2 style="margin:0;color:var(--ink)">House quoting</h2><span class="pill ${stateColor(st.state)}">${esc(sw(st.state))}</span></div>
@@ -343,9 +391,9 @@ async function load(){
  if(tab==='desk')renderDesk();if(tab==='appr')renderAppr();if(tab==='log')renderLog();if(tab==='rep')renderRep();if(tab==='set')renderSet()}
 function renderDesk(){
  const g=S.bots.gambler;const eqKey=g?(g.mode==='paper'?'paper_gambler':g.mode):null;const eq=eqKey?S.equity[eqKey]:null;
- const spb=S.bots.sports;
- $('hudLine').innerHTML=`<span>Gambler <b>${esc(g?g.mode:'–')}</b></span>${spb?`<span>Sports <b>${esc(spb.mode)}</b></span>`:''}<span>Judge <b>${S.judge_backend==='rules'?'rules':'Claude'}</b></span>${eq!=null?`<span>Account <b>${money(eq)}</b></span>`:''}`;
- renderScope();renderPos();renderScan();renderSports();renderHouse();
+ const spb=S.bots.sports,pkb=S.bots.picks;const md=b=>b.status&&b.status.state==='disabled'?'off':b.mode;
+ $('hudLine').innerHTML=`<span>Bitcoin <b>${esc(g?md(g):'–')}</b></span>${spb?`<span>Sports <b>${esc(md(spb))}</b></span>`:''}${pkb?`<span>Tennis/esports <b>${esc(md(pkb))}</b></span>`:''}<span>Judge <b>${S.judge_backend==='rules'?'rules':'Claude'}</b></span>${eq!=null?`<span>Account <b>${money(eq)}</b></span>`:''}`;
+ renderScope();renderPos();renderScan();renderSports();renderPicks();renderHouse();
  const bs=$('bots');const was=bs.innerHTML;const nb=Object.entries(S.bots).map(([k,v])=>botCard(k,v)).join('');if(was!==nb)bs.innerHTML=nb;
  $('botSum').textContent=Object.entries(S.bots).map(([k,v])=>`${k} ${v.configured_mode}`).join(', ');
  const ms=S.milestone||5,lp=S.live_profit||0;$('msTxt').textContent=`${money(lp)} of ${money(ms)}`;

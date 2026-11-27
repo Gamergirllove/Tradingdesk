@@ -71,6 +71,25 @@ class Judge:
             self.backend = b
         return self.backend
 
+    def research_backend(self):
+        """Research always uses Claude (web search), whatever judge.backend is; tests may inject one."""
+        if self.injected:
+            return self.backend if hasattr(self.backend, "research") else None
+        self._refresh_cfg()
+        if self.backend_kind == "mock":
+            return None
+        secrets.collect_inbox("anthropic_api_key")
+        key = os.environ.get("ANTHROPIC_API_KEY_JUDGE") or secrets.read("anthropic_api_key")
+        if not key:
+            return None
+        rb = getattr(self, "_research", None)
+        if not isinstance(rb, ClaudeBackend) or getattr(rb, "_key", None) != key:
+            j = self.cfg["judge"]
+            rb = ClaudeBackend(key, j.get("research_model") or j["model"], 1500, j.get("pricing_per_mtok", {}))
+            rb._key = key
+            self._research = rb
+        return rb
+
     def est_cost(self, qs: list[Q], state: dict) -> float:
         p = self.cfg["judge"].get("pricing_per_mtok", {})
         tin = 650 + est_tokens(state) + 60 * len(qs)
@@ -112,6 +131,45 @@ def create_app(cfg: dict | None = None, backend=None) -> FastAPI:
         return {"ok": True, "decision_id": decision_id, "battery_id": battery_id(qs), "answers": answers,
                 "model_version": res.model_version, "backend": "rules", "fallback_from": why,
                 "latency_ms": res.latency_ms, "wall_ms": res.latency_ms, "usage": res.usage, "cost_usd": 0.0}
+
+    @app.post("/v1/research")
+    async def research(request: Request, x_desk_secret: str | None = Header(default=None)):
+        """Research one match on the web and name a side (or none). The caller owns every threshold."""
+        if not authed(x_desk_secret):
+            return _err(401, "unauthorized")
+        try:
+            body = await request.json()
+            prompt = str(body["prompt"])[:4000]
+            bot, did = str(body.get("bot", "?")), str(body.get("decision_id", ""))
+        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as e:
+            return _err(422, "malformed_question", f"bad request body: {e}")
+        b = judge.research_backend()
+        if b is None:
+            return _err(503, "no_key", "research needs the Anthropic API key")
+        j = judge.cfg["judge"]
+        est = float(j.get("research_est_usd", 0.05))
+        if judge.budget_left() < est:
+            return _err(402, "budget_exhausted", "daily AI budget reached", spent=ledger.spent(tz=judge.tz))
+        try:
+            res = await asyncio.wait_for(
+                b.research(prompt, model=j.get("research_model"), max_searches=int(j.get("research_max_searches", 3)),
+                           search_usd=float(j.get("web_search_usd", 0.01))),
+                timeout=float(j.get("research_deadline_ms", 90000)) / 1000)
+        except asyncio.TimeoutError:
+            logs.write("judge", {"kind": "deadline", "bot": bot, "decision_id": did, "what": "research"})
+            return _err(504, "deadline", "research took too long")
+        except BackendError as e:
+            logs.write("judge", {"kind": e.kind, "bot": bot, "decision_id": did, "what": "research",
+                                 "message": str(e)[:300]})
+            status = {"rate_limited": 429, "overloaded": 503, "no_credit": 402, "auth": 401}.get(e.kind, 502)
+            return _err(status, e.kind, str(e))
+        if res.cost_usd:
+            ledger.record("judge", res.cost_usd, {"bot": bot, "model": res.model_version, "what": "research"}, tz=judge.tz)
+        logs.write("judge", {"kind": "ok", "bot": bot, "decision_id": did, "what": "research", "model": res.model_version,
+                             "latency_ms": res.latency_ms, "cost_usd": res.cost_usd, "pick": res.raw.get("pick"),
+                             "p_pick": res.raw.get("p_pick"), "searches": res.raw.get("searches")})
+        return {"ok": True, "decision_id": did, **res.raw, "model_version": res.model_version,
+                "latency_ms": res.latency_ms, "cost_usd": res.cost_usd}
 
     @app.post("/v1/battery")
     async def battery(request: Request, x_desk_secret: str | None = Header(default=None)):

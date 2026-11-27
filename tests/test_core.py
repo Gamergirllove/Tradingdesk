@@ -431,7 +431,7 @@ def test_fifteen_minute_profile():
     f = profile(cfg, "funnel", "KXBTC15M")
     assert f["min_minutes_to_close"] == 2 and f["max_minutes_to_close"] == 16 and f["price_ceiling"] >= 0.85
     g = profile(cfg, "gambler", "KXBTC15M")
-    assert g["exit_minutes_before_close"] == 0 and g["size_pct_equity"] == 100 and g["stop_fixed_c"] == 10
+    assert g["exit_minutes_before_close"] == 0 and g["size_pct_equity"] == 50 and g["stop_fixed_c"] == 10
     assert g["halftime_rule"]["half_minutes"] == 4 and g["halftime_rule"]["min_price"] == 0.80 and not g["halftime_rule"]["require_accel"]
     assert g["halftime_rule"]["min_distance_usd"] == 50
     assert profile(cfg, "gambler", "KXBTCD")["exit_minutes_before_close"] == 20
@@ -570,7 +570,8 @@ def test_ladder_floor_and_target():
     from desk.config import load_config
     from desk.risk.engine import RiskEngine
     cfg = load_config()
-    assert cfg["risk"]["ladder"]["enabled"] and cfg["bots"]["gambler"]["size_pct_equity"] == 100
+    assert not cfg["risk"]["ladder"]["enabled"] and not cfg["bots"]["gambler"]["enabled"]   # ladder off
+    cfg["risk"]["ladder"]["enabled"] = True                    # the mechanism still works when switched on
     r = RiskEngine(cfg, "America/Los_Angeles")
     r.state.day_start_equity["live"] = 30.0
     assert r.loss_limit("live") == 15.0                      # half of the day's starting account

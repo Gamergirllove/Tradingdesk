@@ -33,7 +33,12 @@ judge:
   mode: batched               # batched = one call per battery; isolated = one call per question (costs more)
   deadline_ms: 9000           # no answer by then = hold
   max_tokens: 600
-  daily_budget_usd: 2.00      # judge + seats combined
+  daily_budget_usd: 2.00      # judge + seats + match research combined
+  research_model: claude-haiku-5-5
+  research_max_searches: 3    # web searches per match
+  web_search_usd: 0.01        # Anthropic web search price per search
+  research_est_usd: 0.05      # held back from the budget before each research call
+  research_deadline_ms: 90000
   fallback_to_rules: true     # when Claude can't answer (cap reached, no credit, outage) the free rules judge answers
   consecutive_errors_halt: 5
   pricing_per_mtok:           # Claude Haiku 5.5 list prices
@@ -48,16 +53,38 @@ calibration:
 
 bots:
   gambler:
-    enabled: true
+    enabled: false            # bitcoin ladder off
     mode: shadow              # rung: shadow -> paper -> demo -> live
     decision_every_s: 60
-    size_pct_equity: 100      # ladder: the whole account each trade (less the reserve)
+    size_pct_equity: 50       # stake per trade as % of the account
     take_profit_pct: 15       # +15% on the contract held (capped at 99c), rested as a post-only maker order
     stop_c: 5
     stop_buffer_c: 1          # stop goes beyond the recent swing low/high, not at a round number
     exit_minutes_before_close: 20
     max_hold_minutes: 90
     volume_exit_ratio: 0.2    # last-30m volume below 20% of its pace -> close within 60s
+  picks:                      # tennis + esports matches priced as a coin flip, side researched by Claude on the web
+    enabled: true
+    mode: live
+    daily_loss_stop: false    # per-bet stop only
+    scan_every_s: 30          # checks twice a minute
+    series_tennis: [KXATPMATCH, KXWTAMATCH, KXATPCHALLENGERMATCH, KXWTACHALLENGERMATCH, KXCHALLENGERMATCH,
+                    KXITFMATCH, KXITFWMATCH, KXDAVISCUPMATCH]
+    series_esports: [KXCS2GAME, KXLOLGAME, KXVALORANTGAME, KXDOTA2GAME, KXRLGAME, KXOWGAME, KXCODGAME]
+    price_lo: 0.47            # coin flip: 50c with a 3c margin on both sides
+    price_hi: 0.53
+    max_spread_c: 3
+    size_pct_equity: 10       # of the account per bet
+    take_profit_pct: 10       # sell at +10% on the contract (50c -> 55c), rested as a maker order
+    stop_loss_pct: 40         # sell at -40% of the stake (50c -> 30c)
+    max_open_bets: 5
+    min_research_prob: 0.55   # Claude's chance for its pick must be 55%+
+    min_edge_c: 1             # research chance minus the price, after the entry fee, in cents
+    pre_start_buffer_min: 2   # no new bets in the last 2 minutes before the start, or after it
+    fresh_research_min: 20    # tennis without a listed start: research must say "not started" within 20 min
+    research_ttl_min: 90      # re-research a match after 90 minutes
+    max_research_per_day: 40  # about $0.03-0.05 each from the $2/day AI cap
+    max_research_inflight: 2
   sports:
     enabled: true
     mode: paper
@@ -122,8 +149,8 @@ risk:
   max_order_contracts: 500
   max_position_contracts: 500
   max_total_exposure_usd: 600
-  ladder:                     # all-in ladder on 15-min bitcoin
-    enabled: true
+  ladder:                     # all-in ladder on 15-min bitcoin (off)
+    enabled: false
     target_usd: 500           # the Gambler stops when the account reaches this
     floor_pct: 50             # ...or when the day's loss reaches half of the account at the day's start
   daily_loss_limit_usd: 5     # bot losses only (trades you force by hand don't count); halts until you approve

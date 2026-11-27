@@ -16,6 +16,7 @@ from .. import ledger, logs, notify, secrets
 from ..book.positions import Bench, Book
 from ..bots.gambler import Gambler
 from ..bots.house import House
+from ..bots.picks import Picks
 from ..bots.sports import Sports
 from ..broker.kalshi_broker import KalshiBroker
 from ..broker.paper import PaperBroker
@@ -68,7 +69,7 @@ class Desk:
         self.funnel_demo: Funnel | None = None
         self.brokers: dict[str, object] = {}
         self.approvals = Approvals(self)
-        self.bots = {"gambler": Gambler(self), "house": House(self), "sports": Sports(self)}
+        self.bots = {"gambler": Gambler(self), "house": House(self), "sports": Sports(self), "picks": Picks(self)}
         self.started = time.time()
         self.errors: dict[str, int] = {}
         self.recent_alerts: deque = deque(maxlen=50)

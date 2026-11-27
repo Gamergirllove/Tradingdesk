@@ -104,3 +104,18 @@ class JudgeClient:
         if err in ("upstream_auth", "unauthorized"):
             return Verdict(ok=False, kind="auth", action="halt", message=msg or err, battery_id=bid)
         return self._fail("down", "safe_state", f"{err}: {msg}", bid)
+
+    async def research(self, bot: str, prompt: str, decision_id: str, timeout_s: float = 100) -> dict:
+        """Ask the judge to research a match on the web. Returns its answer, or {"ok": False, "error": ...}."""
+        try:
+            r = await self._http.post(self.url + "/v1/research", timeout=timeout_s,
+                                      json={"bot": bot, "decision_id": decision_id, "prompt": prompt},
+                                      headers={"X-Desk-Secret": self.secret})
+            data = r.json()
+        except httpx.TimeoutException:
+            return {"ok": False, "error": "slow", "message": "research did not finish in time"}
+        except (httpx.HTTPError, ValueError) as e:
+            return {"ok": False, "error": "down", "message": repr(e)[:200]}
+        if r.status_code == 200 and data.get("ok"):
+            return data
+        return {"ok": False, "error": data.get("error", f"http_{r.status_code}"), "message": data.get("message", "")}
