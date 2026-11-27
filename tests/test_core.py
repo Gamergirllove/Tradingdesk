@@ -577,3 +577,25 @@ def test_ladder_floor_and_target():
     assert r.loss_limit("live") == 15.0                      # half of the day's starting account
     assert not r.daily_loss_breached("live", 16.0)[0] and r.daily_loss_breached("live", 15.0)[0]
     assert r.loss_limit("paper_gambler") == cfg["risk"]["daily_loss_limit_usd"]
+
+
+def test_switched_off_bot_lock_is_released_at_startup():
+    from desk.engine.main import Desk
+    from desk.reports.daily import build_text
+    from desk import logs
+    d = Desk()
+    assert not d.cfg["bots"]["house"]["enabled"]
+    t = "KXBTCD-26NOV0417-T80499.99"
+    d.book.acquire("house", t, "lead_873f6762654d", {"mode": "paper", "bot": "house"})
+
+    async def meta(tk):
+        return {"result": "no"}
+    d.md.refresh_meta = meta
+    asyncio.run(d.release_orphan_locks())
+    assert not d.book.held("house")
+    d.cfg["bots"]["gambler"]["enabled"] = True
+    d.book.acquire("gambler", t, "lead_x", {"mode": "paper"})
+    asyncio.run(d.release_orphan_locks())
+    assert d.book.held("gambler")                       # a running bot keeps its lock
+    logs.write("decisions", {"bot": "gambler", "verdict": "rule", "policy": {"action": "hold"}})
+    assert "Judge problems" not in build_text(d)

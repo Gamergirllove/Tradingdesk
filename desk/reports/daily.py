@@ -21,7 +21,9 @@ def build_text(desk) -> str:
     acts = Counter((d.get("bot"), (d.get("policy") or {}).get("action")) for d in dec if d.get("policy"))
     if acts:
         lines.append("Policy: " + ", ".join(f"{b}:{a} {n}" for (b, a), n in sorted(acts.items(), key=str)))
-    verdicts = Counter(d.get("verdict") for d in dec if d.get("verdict") and d.get("verdict") != "ok")
+    # "rule" (your bitcoin rule decided), "research" and "forced" are normal ways to decide, not judge errors.
+    verdicts = Counter(d.get("verdict") for d in dec
+                       if d.get("verdict") and d.get("verdict") not in ("ok", "rule", "research", "forced"))
     if verdicts:
         lines.append("Judge problems: " + ", ".join(f"{k} {v}" for k, v in verdicts.items()))
     kinds = Counter(o.get("kind") for o in orders)

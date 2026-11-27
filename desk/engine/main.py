@@ -384,12 +384,42 @@ class Desk:
                              f"after fees. Add ${target:.0f} at platform.claude.com/settings/billing, then tap "
                              "Setup -> Use Claude to turn the AI judge on.", priority="high", dedupe_s=86400)
 
+    async def release_orphan_locks(self):
+        """A switched-off bot never runs, so it can't close its own lock. Release those locks when nothing real is
+        held: paper locks (settled on paper at the market's result if it's out), and live locks with no live position.
+        A live lock with a real position is kept and reported."""
+        for key, lk in list(self.book.locks.items()):
+            bot = lk.get("bot") or key.split(":")[0]
+            if self.cfg["bots"].get(bot, {}).get("enabled", True):
+                continue
+            t, mode = lk.get("ticker"), lk.get("mode", "paper")
+            try:
+                if mode in ("live", "demo"):
+                    b = self.broker_for(bot, mode)
+                    if b is not None and (await b.position(t)).qty != 0:
+                        logs.write("events", {"kind": "disabled_bot_holds_position", "bot": bot, "ticker": t, "mode": mode})
+                        continue
+                else:
+                    res = None
+                    try:
+                        res = (await self.md.refresh_meta(t)).get("result")
+                    except Exception:
+                        pass
+                    pb = self.broker_for(bot, "paper")
+                    if res in ("yes", "no") and hasattr(pb, "settle"):
+                        pb.settle(t, res)
+            except Exception as e:
+                logs.write("events", {"kind": "orphan_lock_check_failed", "bot": bot, "ticker": t, "error": repr(e)[:200]})
+                continue
+            self.book.release(key, "orphan: bot switched off", lk.get("lead_id"))
+
     async def startup(self):
         # A malformed battery is caught again before any model call on the first ask, so halts from an
         # earlier run's in-memory disable list are cleared on restart (new code may have fixed the cause).
         for bot, why in list(self.risk.state.halted_bots.items()):
             if str(why).startswith("malformed battery"):
                 self.risk.clear_halt(bot)
+        await self.release_orphan_locks()
         for bot in self.bots:
             mode = effective_mode(self.cfg, bot)
             b = self.broker_for(bot, mode)
